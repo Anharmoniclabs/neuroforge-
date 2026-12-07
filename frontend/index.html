@@ -20,7 +20,7 @@
       <article class="metric"><span>Current loss</span><strong id="current-loss">—</strong><small>Training objective · next-character prediction</small></article>
     </section>
     <section class="panel" id="ingestion"><div class="section-head"><div><p class="eyebrow">01 / KNOWLEDGE INPUT</p><h2>Data ingestion</h2><p>Upload source files, inspect extracted text, then accept them into the training corpus.</p></div><span class="pill">PDF · TXT · MD · CSV · JSON · JSONL</span></div>
-      <div class="upload-zone" id="dropzone"><div class="upload-icon">↑</div><h3>Drop documents here</h3><p>or choose files from your computer · 25 MB max per file</p><input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.jsonl"><button class="primary" id="choose-files">Choose files</button></div>
+      <div class="upload-zone" id="dropzone"><div class="upload-icon">↑</div><h3>Drop documents here</h3><p>or choose files from your computer · 1 GiB max per file by default</p><input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.jsonl"><button class="primary" id="choose-files">Choose files</button></div>
       <div id="upload-results" class="upload-results"></div>
       <div class="table-wrap"><table><thead><tr><th>Source file</th><th>Characters</th><th>Added</th><th>SHA-256</th></tr></thead><tbody id="documents"><tr><td colspan="4" class="empty">No documents ingested yet.</td></tr></tbody></table></div>
     </section>
