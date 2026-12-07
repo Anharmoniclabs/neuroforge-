@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 DOCS = DATA / "documents"
 CHECKPOINTS = ROOT / "checkpoints"
-INCOMING = DATA / "incoming"\nfor folder in (DOCS, CHECKPOINTS, INCOMING):
+INCOMING = DATA / "incoming"
+for folder in (DOCS, CHECKPOINTS, INCOMING):
     folder.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="NEUROFORGE API", version="0.1.0")
