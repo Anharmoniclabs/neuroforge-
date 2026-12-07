@@ -27,30 +27,12 @@ fi
 
 cd "$BACKEND"
 echo
-echo "NEUROFORGE services starting:"
-echo "  API:      http://127.0.0.1:8000  (Codespaces port 8000)"
-echo "  Frontend: http://127.0.0.1:8080  (open port 8080 in Codespaces)"
-echo "  API docs: http://127.0.0.1:8000/docs"
-echo "Press Ctrl+C to stop both services."
+echo "NEUROFORGE starting on one origin:"
+echo "  Workbench: http://127.0.0.1:8000/"
+echo "  API:       http://127.0.0.1:8000/api/health"
+echo "  API docs:  http://127.0.0.1:8000/docs"
+echo "Open forwarded port 8000 in Codespaces. Port 8080 is no longer needed."
+echo "Press Ctrl+C to stop."
 echo
 
-"$VENV/bin/uvicorn" app:app --host 0.0.0.0 --port 8000 --reload &
-API_PID=$!
-"$VENV/bin/python" -m http.server 8080 --bind 0.0.0.0 --directory "$ROOT/frontend" &
-WEB_PID=$!
-
-cleanup() {
-  echo
-  echo "Stopping NEUROFORGE services..."
-  kill "$API_PID" "$WEB_PID" 2>/dev/null || true
-  wait "$API_PID" "$WEB_PID" 2>/dev/null || true
-}
-trap cleanup EXIT
-trap 'exit 130' INT TERM
-
-while kill -0 "$API_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do
-  sleep 1
-done
-
-echo "ERROR: One of the NEUROFORGE services exited. Check the output above." >&2
-exit 1
+exec "$VENV/bin/uvicorn" app:app --host 0.0.0.0 --port 8000 --reload
