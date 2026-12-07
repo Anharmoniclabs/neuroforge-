@@ -13,6 +13,7 @@ from typing import Any
 import torch
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
@@ -230,3 +231,8 @@ def model_info():
     model = CharGRU(len(saved["alphabet"]), saved["hidden_size"])
     model.load_state_dict(saved["model"])
     return {"trained": True, "epoch": saved["epoch"], "vocab_size": len(saved["alphabet"]), "parameters": sum(p.numel() for p in model.parameters()), "layers": [{"name": "Token embedding", "type": "Embedding", "shape": f'{len(saved["alphabet"])} × 64'}, {"name": "Sequence core", "type": "GRU", "shape": f'64 → {saved["hidden_size"]}'}, {"name": "Normalization", "type": "LayerNorm", "shape": str(saved["hidden_size"])}, {"name": "Output head", "type": "Linear", "shape": f'{saved["hidden_size"]} → {len(saved["alphabet"])}'}]}
+
+
+# Serve the workbench from the API origin. This avoids cross-origin browser
+# requests between separate Codespaces forwarded ports (8080 -> 8000).
+app.mount("/", StaticFiles(directory=ROOT.parent / "frontend", html=True), name="frontend")
