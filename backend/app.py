@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import os
+import shutil
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -16,6 +17,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
+import pypdfium2 as pdfium
+import pytesseract
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -37,7 +40,26 @@ def extract_text(name: str, raw: bytes) -> str:
     suffix = Path(name).suffix.lower()
     if suffix == ".pdf":
         reader = PdfReader(io.BytesIO(raw))
-        return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+        embedded = "\n\n".join(page.extract_text() or "" for page in reader.pages).strip()
+        # Prefer embedded PDF text; OCR only when the document is image-only.
+        if embedded:
+            return embedded
+        if not shutil.which("tesseract"):
+            raise RuntimeError(
+                "This PDF contains scanned page images. OCR is required, but the "
+                "Tesseract OCR engine is not installed. In Codespaces run: "
+                "sudo apt-get update && sudo apt-get install -y tesseract-ocr"
+            )
+        pdf = pdfium.PdfDocument(raw)
+        pages = []
+        for page_number in range(len(pdf)):
+            page = pdf[page_number]
+            bitmap = page.render(scale=2.0)
+            image = bitmap.to_pil()
+            page_text = pytesseract.image_to_string(image, lang="eng")
+            if page_text.strip():
+                pages.append(page_text.strip())
+        return "\n\n".join(pages)
     decoded = raw.decode("utf-8-sig")
     if suffix in {".txt", ".md"}:
         return decoded
