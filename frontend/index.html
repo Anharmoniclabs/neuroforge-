@@ -26,7 +26,7 @@
     </section>
     <section class="panel knowledge-panel" id="ingestion">
       <div class="section-head"><div><p class="eyebrow">01 / KNOWLEDGE INPUT</p><h2>Corpus ingestion</h2><p>Import source material and inspect the extracted text before training.</p></div><span class="pill">PDF · TXT · MD · CSV · JSON · JSONL</span></div>
-      <div class="upload-zone" id="dropzone"><div class="upload-symbol">⇧</div><div><h3>Drop research and training data here</h3><p>or browse files from your computer · up to 1 GiB per file by default</p></div><input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.jsonl"><button class="primary" id="choose-files">Browse files <span>↗</span></button></div>
+      <div class="upload-zone" id="dropzone"><div class="upload-symbol">⇧</div><div><h3>Drop complete textbooks and research PDFs here</h3><p>PDFs upload in resumable 5 MiB chunks · 1 GiB default per file · scanned pages use OCR</p></div><input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.jsonl"><button class="primary" id="choose-files">Browse files <span>↗</span></button></div>
       <div id="upload-results" class="upload-results"></div>
       <div class="table-wrap"><div class="table-title">INGESTED SOURCES <span id="source-count">0 SOURCES</span></div><table><thead><tr><th>SOURCE FILE</th><th>CHARACTERS</th><th>ADDED</th><th>SHA-256</th></tr></thead><tbody id="documents"><tr><td colspan="4" class="empty">No documents ingested yet.</td></tr></tbody></table></div>
     </section>
