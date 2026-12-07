@@ -3,3 +3,5 @@ uvicorn[standard]>=0.30,<1
 python-multipart>=0.0.9
 pypdf>=5.0
 torch>=2.4
+pypdfium2>=4.30
+pytesseract>=0.3.13
