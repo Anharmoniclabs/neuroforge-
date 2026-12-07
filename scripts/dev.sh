@@ -45,7 +45,8 @@ cleanup() {
   kill "$API_PID" "$WEB_PID" 2>/dev/null || true
   wait "$API_PID" "$WEB_PID" 2>/dev/null || true
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 while kill -0 "$API_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do
   sleep 1
