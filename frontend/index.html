@@ -2,37 +2,50 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>NEUROFORGE — Training Workbench</title><link rel="stylesheet" href="styles.css">
+  <meta name="theme-color" content="#080b12">
+  <title>NEUROFORGE — Model Lab</title><link rel="stylesheet" href="styles.css">
 </head>
 <body>
   <aside class="sidebar">
-    <div class="brand"><span class="brand-mark">N</span><div><b>NEUROFORGE</b><small>TRAINING WORKBENCH</small></div></div>
-    <nav><a class="active" href="#overview">Overview</a><a href="#ingestion">Data ingestion</a><a href="#architecture">Network inspector</a><a href="#training">Training runs</a></nav>
-    <div class="side-note"><span class="dot"></span> Local training environment</div>
-    <div class="api-box"><label for="api-url">API endpoint (auto-detected)</label><input id="api-url" value=""><button id="connect">Reconnect</button><p id="connection">Connecting to backend…</p></div>
+    <a class="brand" href="#overview"><span class="brand-mark">N</span><span><b>NEUROFORGE</b><small>MODEL LAB / 001</small></span></a>
+    <div class="nav-label">WORKSPACE</div>
+    <nav><a class="active" href="#overview"><i>◈</i> Overview</a><a href="#ingestion"><i>⇧</i> Knowledge base</a><a href="#architecture"><i>⌘</i> Neural architecture</a><a href="#training"><i>◉</i> Training console</a><a href="#telemetry"><i>⌁</i> Telemetry</a></nav>
+    <div class="sidebar-bottom">
+      <div class="system-card"><span class="live-indicator"></span><div><b>LOCAL COMPUTE</b><small id="connection">Connecting to backend…</small></div></div>
+      <div class="api-box"><label for="api-url">API endpoint</label><input id="api-url" value=""><button id="connect">Reconnect</button></div>
+      <div class="side-foot">NEUROFORGE <span>v0.2.0</span></div>
+    </div>
   </aside>
-  <main>
-    <header><div><p class="eyebrow">MODEL DEVELOPMENT / WORKSPACE</p><h1>Training overview</h1><p class="sub">Ingest knowledge. Inspect the corpus. Train and evaluate real models.</p></div><div class="header-status"><span class="dot"></span><span id="header-state">Connecting…</span></div></header>
+  <main id="overview">
+    <header><div><p class="eyebrow">MODEL DEVELOPMENT <span>/</span> WORKSPACE</p><h1>Neural Training Lab</h1><p class="sub">Build the corpus. Inspect the network. Train and measure real models.</p></div><div class="header-right"><div class="status-chip"><span class="live-indicator"></span><span id="header-state">Connecting…</span></div><div class="date-chip">SESSION <b id="session-clock">LIVE</b></div></div></header>
     <section class="metrics">
-      <article class="metric"><span>Documents</span><strong id="doc-count">0</strong><small>Accepted into corpus</small></article>
-      <article class="metric"><span>Corpus characters</span><strong id="char-count">0</strong><small>Extracted text volume</small></article>
-      <article class="metric"><span>Model parameters</span><strong id="param-count">—</strong><small id="model-state">No checkpoint yet</small></article>
-      <article class="metric"><span>Current loss</span><strong id="current-loss">—</strong><small>Training objective · next-character prediction</small></article>
+      <article class="metric"><div class="metric-top"><span>KNOWLEDGE FILES</span><span class="metric-icon">▤</span></div><strong id="doc-count">0</strong><small>Documents in corpus</small></article>
+      <article class="metric"><div class="metric-top"><span>CORPUS SIZE</span><span class="metric-icon">⌗</span></div><strong id="char-count">0</strong><small>Extracted characters</small></article>
+      <article class="metric"><div class="metric-top"><span>MODEL PARAMETERS</span><span class="metric-icon">⌘</span></div><strong id="param-count">—</strong><small id="model-state">No checkpoint yet</small></article>
+      <article class="metric"><div class="metric-top"><span>TRAINING LOSS</span><span class="metric-icon">⌁</span></div><strong id="current-loss">—</strong><small>Next-character objective</small></article>
     </section>
-    <section class="panel" id="ingestion"><div class="section-head"><div><p class="eyebrow">01 / KNOWLEDGE INPUT</p><h2>Data ingestion</h2><p>Upload source files, inspect extracted text, then accept them into the training corpus.</p></div><span class="pill">PDF · TXT · MD · CSV · JSON · JSONL</span></div>
-      <div class="upload-zone" id="dropzone"><div class="upload-icon">↑</div><h3>Drop documents here</h3><p>or choose files from your computer · 1 GiB max per file by default</p><input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.jsonl"><button class="primary" id="choose-files">Choose files</button></div>
+    <section class="panel knowledge-panel" id="ingestion">
+      <div class="section-head"><div><p class="eyebrow">01 / KNOWLEDGE INPUT</p><h2>Corpus ingestion</h2><p>Import source material and inspect the extracted text before training.</p></div><span class="pill">PDF · TXT · MD · CSV · JSON · JSONL</span></div>
+      <div class="upload-zone" id="dropzone"><div class="upload-symbol">⇧</div><div><h3>Drop research and training data here</h3><p>or browse files from your computer · up to 1 GiB per file by default</p></div><input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.jsonl"><button class="primary" id="choose-files">Browse files <span>↗</span></button></div>
       <div id="upload-results" class="upload-results"></div>
-      <div class="table-wrap"><table><thead><tr><th>Source file</th><th>Characters</th><th>Added</th><th>SHA-256</th></tr></thead><tbody id="documents"><tr><td colspan="4" class="empty">No documents ingested yet.</td></tr></tbody></table></div>
+      <div class="table-wrap"><div class="table-title">INGESTED SOURCES <span id="source-count">0 SOURCES</span></div><table><thead><tr><th>SOURCE FILE</th><th>CHARACTERS</th><th>ADDED</th><th>SHA-256</th></tr></thead><tbody id="documents"><tr><td colspan="4" class="empty">No documents ingested yet.</td></tr></tbody></table></div>
+    </section>
+    <section class="panel architecture-panel" id="architecture">
+      <div class="section-head"><div><p class="eyebrow">02 / MODEL STRUCTURE</p><h2>Neural architecture</h2><p>Live topology generated from the model configuration returned by PyTorch.</p></div><div class="architecture-badges"><span class="pill" id="architecture-type">CHARACTER GRU</span><span class="pill" id="architecture-state">AWAITING MODEL</span></div></div>
+      <div class="network-summary"><div><small>TOPOLOGY</small><b id="topology-label">Embedding → GRU → LayerNorm → Linear</b></div><div><small>VOCABULARY</small><b id="vocab-label">—</b></div><div><small>HIDDEN WIDTH</small><b id="hidden-label">—</b></div><div><small>TRAINED EPOCH</small><b id="trained-epoch">—</b></div></div>
+      <div class="network-stage"><div class="stage-label stage-left">INPUT</div><div class="stage-label stage-right">PREDICTION</div><div id="network" class="network"><div class="network-loading">Connecting to model graph…</div></div></div>
+      <div class="network-legend"><span><i class="legend-dot input-dot"></i>Token representation</span><span><i class="legend-dot recurrent-dot"></i>Recurrent sequence state</span><span><i class="legend-dot output-dot"></i>Next-character logits</span><span class="legend-note">Illustrative node sampling · dimensions are exact</span></div>
+      <div id="layer-details" class="layer-details"></div>
     </section>
     <section class="two-col">
-      <article class="panel" id="architecture"><div class="section-head"><div><p class="eyebrow">02 / MODEL STRUCTURE</p><h2>Network inspector</h2><p>Live architecture and parameter count from the backend.</p></div></div><div id="network" class="network"><div class="empty">Connecting to backend…</div></div></article>
-      <article class="panel" id="training"><div class="section-head"><div><p class="eyebrow">03 / OPTIMIZATION</p><h2>Training control</h2><p>Configure a real PyTorch training run.</p></div></div>
-        <div class="form-grid"><label>Epochs<input id="epochs" type="number" min="1" max="1000" value="10"></label><label>Sequence length<input id="seq-len" type="number" min="16" max="512" value="128"></label><label>Hidden size<input id="hidden" type="number" min="32" max="512" step="32" value="128"></label><label>Learning rate<input id="lr" type="number" min="0.00001" max="0.1" step="0.0001" value="0.001"></label></div>
-        <label class="check"><input type="checkbox" id="resume" checked> Resume from compatible checkpoint</label><label class="check"><input type="checkbox" id="auto-train" checked> Automatically start a training run after each upload batch</label>
-        <div class="actions"><button class="primary" id="start-training">Start training</button><button class="secondary" id="stop-training" disabled>Stop run</button></div><p id="run-message" class="run-message">Waiting for backend.</p>
+      <article class="panel training-panel" id="training"><div class="section-head"><div><p class="eyebrow">03 / OPTIMIZATION</p><h2>Training console</h2><p>Configure and control the live PyTorch training process.</p></div><span class="console-state" id="console-state">IDLE</span></div>
+        <div class="form-grid"><label>EPOCHS<input id="epochs" type="number" min="1" max="1000" value="10"></label><label>SEQUENCE LENGTH<input id="seq-len" type="number" min="16" max="512" value="128"></label><label>GRU HIDDEN SIZE<input id="hidden" type="number" min="32" max="512" step="32" value="128"></label><label>LEARNING RATE<input id="lr" type="number" min="0.00001" max="0.1" step="0.0001" value="0.001"></label></div>
+        <label class="check"><input type="checkbox" id="resume" checked> Resume from compatible checkpoint</label><label class="check"><input type="checkbox" id="auto-train" checked> Start training after each upload batch</label>
+        <div class="actions"><button class="primary" id="start-training">Start training <span>→</span></button><button class="secondary" id="stop-training" disabled>Stop run</button></div><p id="run-message" class="run-message">Waiting for backend.</p>
       </article>
+      <article class="panel run-panel"><div class="section-head"><div><p class="eyebrow">04 / ACTIVE PROCESS</p><h2>Run monitor</h2><p>Current execution state reported by the trainer.</p></div></div><div class="run-id" id="run-id">No active run</div><div class="run-stats"><div><small>STATUS</small><b id="run-status">IDLE</b></div><div><small>EPOCH</small><b id="epoch-label">0</b></div><div><small>DEVICE</small><b id="device-label">—</b></div></div><div class="run-track"><span id="run-progress"></span></div><p class="run-hint">Training checkpoints are written by the backend after each completed epoch.</p></article>
     </section>
-    <section class="panel"><div class="section-head"><div><p class="eyebrow">04 / LIVE TELEMETRY</p><h2>Training performance</h2><p>Epoch loss reported by the actual training process.</p></div><span class="pill" id="run-id">No active run</span></div><div class="chart-wrap"><canvas id="loss-chart" height="180"></canvas><div id="chart-empty" class="chart-empty">Start a training run to populate the loss curve.</div></div><div class="chart-foot"><span>LOSS ↓</span><span id="epoch-label">Epoch 0</span><span id="device-label">Device —</span></div></section>
-    <footer>NEUROFORGE · Independent project · v0.1.0 <span>Training loss is not a substitute for held-out evaluation.</span></footer>
+    <section class="panel telemetry-panel" id="telemetry"><div class="section-head"><div><p class="eyebrow">05 / LIVE TELEMETRY</p><h2>Optimization history</h2><p>Epoch loss measured by the active training process.</p></div><span class="pill" id="telemetry-label">NO RUN DATA</span></div><div class="chart-wrap"><canvas id="loss-chart" height="190"></canvas><div id="chart-empty" class="chart-empty">Loss history will appear here when training reports its first epoch.</div></div><div class="chart-foot"><span>LOSS ↓</span><span id="chart-range">Awaiting samples</span><span id="chart-device">—</span></div></section>
+    <footer><span>NEUROFORGE <b>·</b> INDEPENDENT MODEL LAB <b>·</b> v0.2.0</span><span>Training loss is not a substitute for held-out evaluation.</span></footer>
   </main><script src="app.js"></script>
 </body></html>
