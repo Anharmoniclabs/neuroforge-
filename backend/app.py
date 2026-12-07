@@ -213,9 +213,28 @@ class CharGRU(torch.nn.Module):
         self.norm = torch.nn.LayerNorm(hidden_size)
         self.head = torch.nn.Linear(hidden_size, vocab_size)
 
-    def forward(self, x):
-        y, _ = self.gru(self.embedding(x))
-        return self.head(self.norm(y))
+    def forward(self, x, return_trace: bool = False):
+        embedded = self.embedding(x)
+        recurrent, hidden = self.gru(embedded)
+        normalized = self.norm(recurrent)
+        logits = self.head(normalized)
+        if not return_trace:
+            return logits
+        def sample(vector, count=7):
+            flat = vector.detach().float().reshape(-1)
+            indexes = torch.linspace(0, flat.numel() - 1, min(count, flat.numel()), device=flat.device).long()
+            return flat[indexes].cpu().tolist()
+        trace = {
+            "layers": [
+                {"name": "Token embedding", "values": sample(embedded[0, -1]), "mean_abs": float(embedded.detach().abs().mean().cpu())},
+                {"name": "GRU hidden state", "values": sample(hidden[-1, 0]), "mean_abs": float(hidden.detach().abs().mean().cpu())},
+                {"name": "Layer normalization", "values": sample(normalized[0, -1]), "mean_abs": float(normalized.detach().abs().mean().cpu())},
+                {"name": "Output logits", "values": sample(logits[0, -1]), "mean_abs": float(logits.detach().abs().mean().cpu())}
+            ],
+            "input_token_ids": x[0, -8:].detach().cpu().tolist(),
+            "predicted_token_id": int(logits[0, -1].argmax().detach().cpu())
+        }
+        return logits, trace
 
 
 def train_worker(run_id: str, cfg: TrainRequest):
@@ -258,13 +277,15 @@ def train_worker(run_id: str, cfg: TrainRequest):
                 x = torch.stack([encoded[i:i + cfg.sequence_length] for i in indices]).to(device)
                 y = torch.stack([encoded[i + 1:i + cfg.sequence_length + 1] for i in indices]).to(device)
                 optimizer.zero_grad(set_to_none=True)
-                logits = model(x)
+                logits, trace = model(x, return_trace=True)
                 loss = torch.nn.functional.cross_entropy(logits.reshape(-1, len(alphabet)), y.reshape(-1))
                 loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                 optimizer.step()
                 total_loss += float(loss.detach().cpu())
                 batches += 1
+                trace.update({"step": int(offset // 32 + 1), "steps_per_epoch": int((len(order) + 31) // 32), "loss": float(loss.detach().cpu()), "activation_note": "Sampled activations from the first sequence in the current training batch."})
+                update(trace=trace, step=trace["step"], steps_per_epoch=trace["steps_per_epoch"], batch_loss=trace["loss"])
             mean_loss = total_loss / max(1, batches)
             torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "epoch": epoch + 1, "alphabet": alphabet, "hidden_size": cfg.hidden_size, "sequence_length": cfg.sequence_length}, checkpoint)
             with run_lock:
