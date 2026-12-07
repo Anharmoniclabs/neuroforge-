@@ -29,7 +29,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 runs: dict[str, dict[str, Any]] = {}
 run_lock = threading.Lock()
 ALLOWED = {".txt", ".md", ".csv", ".json", ".jsonl", ".pdf"}
-MAX_UPLOAD = 25 * 1024 * 1024
+MAX_UPLOAD = int(os.getenv("NEUROFORGE_MAX_UPLOAD_BYTES", str(1024 * 1024 * 1024)))  # 1 GiB default; configurable
 
 
 def extract_text(name: str, raw: bytes) -> str:
@@ -76,7 +76,7 @@ async def upload(file: UploadFile = File(...)):
         raise HTTPException(415, f"Supported formats: {', '.join(sorted(ALLOWED))}")
     raw = await file.read()
     if len(raw) > MAX_UPLOAD:
-        raise HTTPException(413, "File exceeds the 25 MiB upload limit")
+        raise HTTPException(413, f"File exceeds the configured upload limit of {MAX_UPLOAD / (1024 * 1024):.0f} MiB")
     try:
         text = extract_text(filename, raw).strip()
     except Exception as exc:
