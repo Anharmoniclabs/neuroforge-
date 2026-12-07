@@ -176,7 +176,7 @@ def train_worker(run_id: str, cfg: TrainRequest):
                 batches += 1
             mean_loss = total_loss / max(1, batches)
             torch.save({"model": model.state_dict(), "optimizer": optimizer.state_dict(), "epoch": epoch + 1, "alphabet": alphabet, "hidden_size": cfg.hidden_size, "sequence_length": cfg.sequence_length}, checkpoint)
-            update(epoch=epoch + 1, loss=mean_loss, history_append=mean_loss, checkpoint=str(checkpoint))
+            with run_lock:\n                runs[run_id]["history"].append(mean_loss)\n                runs[run_id].update(epoch=epoch + 1, loss=mean_loss, checkpoint=str(checkpoint))
         update(status="completed", finished_at=datetime.now(timezone.utc).isoformat(), message="Training finished; latest checkpoint saved.")
     except Exception as exc:
         update(status="failed", error=str(exc))
