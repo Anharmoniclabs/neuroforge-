@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 DOCS = DATA / "documents"
 CHECKPOINTS = ROOT / "checkpoints"
-for folder in (DOCS, CHECKPOINTS):
+INCOMING = DATA / "incoming"\nfor folder in (DOCS, CHECKPOINTS, INCOMING):
     folder.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="NEUROFORGE API", version="0.1.0")
@@ -36,43 +36,60 @@ ALLOWED = {".txt", ".md", ".csv", ".json", ".jsonl", ".pdf"}
 MAX_UPLOAD = int(os.getenv("NEUROFORGE_MAX_UPLOAD_BYTES", str(1024 * 1024 * 1024)))  # 1 GiB default; configurable
 
 
-def extract_text(name: str, raw: bytes) -> str:
+def extract_pdf_text(path: Path) -> str:
+    # Process one page at a time: preserve native text and OCR only scanned pages.
+    reader = PdfReader(str(path), strict=False)
+    needs_ocr = []
+    pages: list[str] = []
+    for index, page in enumerate(reader.pages):
+        text = (page.extract_text() or "").strip()
+        pages.append(text)
+        if not text:
+            needs_ocr.append(index)
+    if needs_ocr and not shutil.which("tesseract"):
+        raise RuntimeError(
+            f"{len(needs_ocr)} scanned page(s) need OCR. Install it in Codespaces with: "
+            "sudo apt-get update && sudo apt-get install -y tesseract-ocr"
+        )
+    if needs_ocr:
+        pdf = pdfium.PdfDocument(str(path))
+        for index in needs_ocr:
+            bitmap = pdf[index].render(scale=2.0)
+            pages[index] = pytesseract.image_to_string(bitmap.to_pil(), lang="eng").strip()
+    return "\n\n".join(f"[Page {i + 1}]\n{value}" for i, value in enumerate(pages) if value)
+
+
+def extract_text(name: str, path: Path) -> str:
     suffix = Path(name).suffix.lower()
     if suffix == ".pdf":
-        reader = PdfReader(io.BytesIO(raw))
-        embedded = "\n\n".join(page.extract_text() or "" for page in reader.pages).strip()
-        # Prefer embedded PDF text; OCR only when the document is image-only.
-        if embedded:
-            return embedded
-        if not shutil.which("tesseract"):
-            raise RuntimeError(
-                "This PDF contains scanned page images. OCR is required, but the "
-                "Tesseract OCR engine is not installed. In Codespaces run: "
-                "sudo apt-get update && sudo apt-get install -y tesseract-ocr"
-            )
-        pdf = pdfium.PdfDocument(raw)
-        pages = []
-        for page_number in range(len(pdf)):
-            page = pdf[page_number]
-            bitmap = page.render(scale=2.0)
-            image = bitmap.to_pil()
-            page_text = pytesseract.image_to_string(image, lang="eng")
-            if page_text.strip():
-                pages.append(page_text.strip())
-        return "\n\n".join(pages)
-    decoded = raw.decode("utf-8-sig")
+        return extract_pdf_text(path)
+    decoded = path.read_text(encoding="utf-8-sig")
     if suffix in {".txt", ".md"}:
         return decoded
     if suffix == ".csv":
         rows = list(csv.reader(io.StringIO(decoded)))
         return "\n".join(" | ".join(cell.strip() for cell in row) for row in rows)
     if suffix == ".json":
-        obj = json.loads(decoded)
-        return json.dumps(obj, ensure_ascii=False, indent=2)
+        return json.dumps(json.loads(decoded), ensure_ascii=False, indent=2)
     if suffix == ".jsonl":
         lines = [json.loads(line) for line in decoded.splitlines() if line.strip()]
         return "\n".join(json.dumps(item, ensure_ascii=False) for item in lines)
     raise ValueError("Unsupported file type")
+
+
+def store_document(filename: str, path: Path) -> dict[str, Any]:
+    import hashlib
+    text = extract_text(filename, path).strip()
+    if not text:
+        raise ValueError("No text could be extracted from this PDF. It may be blank, encrypted, or require a different OCR language.")
+    doc_id = uuid.uuid4().hex[:12]
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    record = {"id": doc_id, "filename": filename, "characters": len(text), "created_at": datetime.now(timezone.utc).isoformat(), "sha256": digest.hexdigest(), "text": text}
+    (DOCS / f"{doc_id}.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+    return {"document": {k: record[k] for k in ("id", "filename", "characters", "created_at", "sha256")}, "preview": text[:1600], "truncated": len(text) > 1600}
 
 
 def corpus_files() -> list[dict[str, Any]]:
@@ -97,21 +114,72 @@ async def upload(file: UploadFile = File(...)):
     suffix = Path(filename).suffix.lower()
     if suffix not in ALLOWED:
         raise HTTPException(415, f"Supported formats: {', '.join(sorted(ALLOWED))}")
-    raw = await file.read()
-    if len(raw) > MAX_UPLOAD:
-        raise HTTPException(413, f"File exceeds the configured upload limit of {MAX_UPLOAD / (1024 * 1024):.0f} MiB")
+    temp = INCOMING / f"{uuid.uuid4().hex}{suffix}"
+    size = 0
     try:
-        text = extract_text(filename, raw).strip()
+        with temp.open("wb") as out:
+            while block := await file.read(1024 * 1024):
+                size += len(block)
+                if size > MAX_UPLOAD:
+                    raise HTTPException(413, f"File exceeds NEUROFORGE_MAX_UPLOAD_BYTES ({MAX_UPLOAD} bytes)")
+                out.write(block)
+        return store_document(filename, temp)
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(422, f"Could not extract document: {exc}") from exc
-    if not text:
-        raise HTTPException(422, "No extractable text found. Scanned PDFs need OCR before upload.")
-    import hashlib
-    doc_id = uuid.uuid4().hex[:12]
-    record = {"id": doc_id, "filename": filename, "characters": len(text), "created_at": datetime.now(timezone.utc).isoformat(), "sha256": hashlib.sha256(raw).hexdigest(), "text": text}
-    (DOCS / f"{doc_id}.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
-    preview = text[:1600]
-    return {"document": {k: record[k] for k in ("id", "filename", "characters", "created_at", "sha256")}, "preview": preview, "truncated": len(text) > len(preview)}
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+@app.post("/api/uploads/init")
+async def init_chunked_upload(payload: dict):
+    filename = Path(str(payload.get("filename") or "book.pdf")).name
+    suffix = Path(filename).suffix.lower()
+    size = int(payload.get("size") or 0)
+    if suffix not in ALLOWED:
+        raise HTTPException(415, f"Supported formats: {', '.join(sorted(ALLOWED))}")
+    if size <= 0 or size > MAX_UPLOAD:
+        raise HTTPException(413, f"Upload size must be between 1 byte and {MAX_UPLOAD} bytes")
+    upload_id = uuid.uuid4().hex
+    path = INCOMING / f"{upload_id}{suffix}"
+    path.touch()
+    return {"upload_id": upload_id, "filename": filename, "size": size, "chunk_bytes": 5 * 1024 * 1024}
+
+
+@app.put("/api/uploads/{upload_id}/chunk")
+async def append_upload_chunk(upload_id: str, request: Request, offset: int):
+    matches = list(INCOMING.glob(upload_id + ".*"))
+    if len(matches) != 1:
+        raise HTTPException(404, "Upload session not found")
+    path = matches[0]
+    current = path.stat().st_size
+    if offset != current:
+        raise HTTPException(409, f"Chunk offset mismatch; server expects {current}")
+    body = await request.body()
+    if not body or current + len(body) > MAX_UPLOAD:
+        raise HTTPException(413, "Chunk is empty or upload exceeds configured maximum")
+    with path.open("ab") as out:
+        out.write(body)
+    return {"received": path.stat().st_size}
+
+
+@app.post("/api/uploads/{upload_id}/complete")
+async def complete_chunked_upload(upload_id: str, payload: dict):
+    matches = list(INCOMING.glob(upload_id + ".*"))
+    if len(matches) != 1:
+        raise HTTPException(404, "Upload session not found")
+    path = matches[0]
+    filename = Path(str(payload.get("filename") or ("book" + path.suffix))).name
+    expected = int(payload.get("size") or 0)
+    if path.stat().st_size != expected:
+        raise HTTPException(409, f"Upload incomplete: received {path.stat().st_size} of {expected} bytes")
+    try:
+        return store_document(filename, path)
+    except Exception as exc:
+        raise HTTPException(422, f"Could not extract document: {exc}") from exc
+    finally:
+        path.unlink(missing_ok=True)
 
 
 @app.get("/api/datasets")
