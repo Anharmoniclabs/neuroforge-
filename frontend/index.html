@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NEUROFORGE — Training Workbench</title><link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">N</span><div><b>NEUROFORGE</b><small>TRAINING WORKBENCH</small></div></div>
+    <nav><a class="active" href="#overview">Overview</a><a href="#ingestion">Data ingestion</a><a href="#architecture">Network inspector</a><a href="#training">Training runs</a></nav>
+    <div class="side-note"><span class="dot"></span> Local training environment</div>
+    <div class="api-box"><label for="api-url">API endpoint</label><input id="api-url" value="http://127.0.0.1:8000"><button id="connect">Connect</button><p id="connection">Not connected</p></div>
+  </aside>
+  <main>
+    <header><div><p class="eyebrow">MODEL DEVELOPMENT / WORKSPACE</p><h1>Training overview</h1><p class="sub">Ingest knowledge. Inspect the corpus. Train and evaluate real models.</p></div><div class="header-status"><span class="dot"></span><span id="header-state">Backend offline</span></div></header>
+    <section class="metrics">
+      <article class="metric"><span>Documents</span><strong id="doc-count">0</strong><small>Accepted into corpus</small></article>
+      <article class="metric"><span>Corpus characters</span><strong id="char-count">0</strong><small>Extracted text volume</small></article>
+      <article class="metric"><span>Model parameters</span><strong id="param-count">—</strong><small id="model-state">No checkpoint yet</small></article>
+      <article class="metric"><span>Current loss</span><strong id="current-loss">—</strong><small>Training objective · next-character prediction</small></article>
+    </section>
+    <section class="panel" id="ingestion"><div class="section-head"><div><p class="eyebrow">01 / KNOWLEDGE INPUT</p><h2>Data ingestion</h2><p>Upload source files, inspect extracted text, then accept them into the training corpus.</p></div><span class="pill">PDF · TXT · MD · CSV · JSON · JSONL</span></div>
+      <div class="upload-zone" id="dropzone"><div class="upload-icon">↑</div><h3>Drop documents here</h3><p>or choose files from your computer · 25 MB max per file</p><input id="file-input" type="file" multiple accept=".pdf,.txt,.md,.csv,.json,.jsonl"><button class="primary" id="choose-files">Choose files</button></div>
+      <div id="upload-results" class="upload-results"></div>
+      <div class="table-wrap"><table><thead><tr><th>Source file</th><th>Characters</th><th>Added</th><th>SHA-256</th></tr></thead><tbody id="documents"><tr><td colspan="4" class="empty">No documents ingested yet.</td></tr></tbody></table></div>
+    </section>
+    <section class="two-col">
+      <article class="panel" id="architecture"><div class="section-head"><div><p class="eyebrow">02 / MODEL STRUCTURE</p><h2>Network inspector</h2><p>Live architecture and parameter count from the backend.</p></div></div><div id="network" class="network"><div class="empty">Connect backend to inspect model.</div></div></article>
+      <article class="panel" id="training"><div class="section-head"><div><p class="eyebrow">03 / OPTIMIZATION</p><h2>Training control</h2><p>Configure a real PyTorch training run.</p></div></div>
+        <div class="form-grid"><label>Epochs<input id="epochs" type="number" min="1" max="1000" value="10"></label><label>Sequence length<input id="seq-len" type="number" min="16" max="512" value="128"></label><label>Hidden size<input id="hidden" type="number" min="32" max="512" step="32" value="128"></label><label>Learning rate<input id="lr" type="number" min="0.00001" max="0.1" step="0.0001" value="0.001"></label></div>
+        <label class="check"><input type="checkbox" id="resume" checked> Resume from compatible checkpoint</label>
+        <div class="actions"><button class="primary" id="start-training">Start training</button><button class="secondary" id="stop-training" disabled>Stop run</button></div><p id="run-message" class="run-message">Waiting for backend.</p>
+      </article>
+    </section>
+    <section class="panel"><div class="section-head"><div><p class="eyebrow">04 / LIVE TELEMETRY</p><h2>Training performance</h2><p>Epoch loss reported by the actual training process.</p></div><span class="pill" id="run-id">No active run</span></div><div class="chart-wrap"><canvas id="loss-chart" height="180"></canvas><div id="chart-empty" class="chart-empty">Start a training run to populate the loss curve.</div></div><div class="chart-foot"><span>LOSS ↓</span><span id="epoch-label">Epoch 0</span><span id="device-label">Device —</span></div></section>
+    <footer>NEUROFORGE · Independent project · v0.1.0 <span>Training loss is not a substitute for held-out evaluation.</span></footer>
+  </main><script src="app.js"></script>
+</body></html>
