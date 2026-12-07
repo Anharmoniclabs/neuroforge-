@@ -1,8 +1,8 @@
 const $=id=>document.getElementById(id);
 function inferApiUrl(){
   const {hostname,protocol,origin}=window.location;
-  if(hostname.endsWith('.app.github.dev')&&/-8000\\.app\\.github\\.dev$/.test(hostname))return origin;
-  if(hostname.endsWith('.app.github.dev')&&/-8080\\.app\\.github\\.dev$/.test(hostname))return protocol+'//'+hostname.replace(/-8080(?=\\.app\\.github\\.dev$)/,'-8000');
+  if(hostname.endsWith('.app.github.dev')&&/-8000\.app\.github\.dev$/.test(hostname))return origin;
+  if(hostname.endsWith('.app.github.dev')&&/-8080\.app\.github\.dev$/.test(hostname))return protocol+'//'+hostname.replace(/-8080(?=\.app\.github\.dev$)/,'-8000');
   if(hostname==='localhost'||hostname==='127.0.0.1')return protocol+'//'+hostname+':8000';
   return origin;
 }
@@ -10,16 +10,16 @@ let api=inferApiUrl(),activeRun=null,poll=null,losses=[],lastModel=null;
 $('api-url').value=api;
 async function request(path,options={}){let res;try{res=await fetch(api+path,options)}catch(e){throw new Error('Cannot reach backend at '+api+'. Check that Codespaces port 8000 is running. '+e.message)}const data=await res.json().catch(()=>({detail:res.statusText}));if(!res.ok)throw new Error(data.detail||('HTTP '+res.status+' from backend'));return data}
 function setConnection(ok,msg){$('connection').textContent=msg;$('header-state').textContent=ok?'Backend connected':'Backend offline';document.querySelector('.status-chip .live-indicator').style.background=ok?'#82edc0':'#f17c8a'}
-async function connect(){api=$('api-url').value.trim().replace(/\\/$/,'');try{const h=await request('/api/health');setConnection(true,'Connected · '+String(h.device).toUpperCase());$('device-label').textContent=String(h.device).toUpperCase();$('chart-device').textContent=String(h.device).toUpperCase();await refresh()}catch(e){setConnection(false,e.message);$('network').innerHTML='<div class="network-loading">Backend unavailable · '+esc(e.message)+'</div>'}}
+async function connect(){api=$('api-url').value.trim().replace(/\/$/,'');try{const h=await request('/api/health');setConnection(true,'Connected · '+String(h.device).toUpperCase());$('device-label').textContent=String(h.device).toUpperCase();$('chart-device').textContent=String(h.device).toUpperCase();await refresh()}catch(e){setConnection(false,e.message);$('network').innerHTML='<div class="network-loading">Backend unavailable · '+esc(e.message)+'</div>'}}
 async function refresh(){
   const d=await request('/api/datasets');$('doc-count').textContent=d.count;$('char-count').textContent=Number(d.characters).toLocaleString();$('source-count').textContent=d.count+' SOURCE'+(d.count===1?'':'S');renderDocs(d.documents);
   const m=await request('/api/model');lastModel=m;$('param-count').textContent=m.trained?Number(m.parameters).toLocaleString():'—';$('model-state').textContent=m.trained?'Checkpoint · epoch '+m.epoch:'Architecture initialized · no checkpoint';renderNetwork(m);
   const rs=await request('/api/runs');if(rs.runs.length){const r=rs.runs[rs.runs.length-1];activeRun=r.id;applyRun(r);if(['running','queued'].includes(r.status)){setRunControls(true);beginPolling()}else{setRunControls(false)}}
 }
 function renderDocs(docs){$('documents').innerHTML=docs.length?docs.map(d=>'<tr><td>'+esc(d.filename)+'</td><td>'+Number(d.characters).toLocaleString()+'</td><td>'+new Date(d.created_at).toLocaleDateString()+'</td><td>'+esc(String(d.sha256).slice(0,12))+'…</td></tr>').join(''):'<tr><td colspan="4" class="empty">No documents ingested yet.</td></tr>'}
-function parseWidth(shape){const m=String(shape||'').match(/(\\d+)\\s*[→x×]/);return m?Number(m[1]):null}
-function parseVocab(layers){const s=String(layers?.[0]?.shape||'');const m=s.match(/(\\d+)/);return m?Number(m[1]):null}
-function parseHidden(layers){const s=String(layers?.[1]?.shape||'');const m=s.match(/[→]\\s*(\\d+)/);return m?Number(m[1]):null}
+function parseWidth(shape){const m=String(shape||'').match(/(\d+)\s*[→x×]/);return m?Number(m[1]):null}
+function parseVocab(layers){const s=String(layers?.[0]?.shape||'');const m=s.match(/^\s*(\d+)/);return m?Number(m[1]):null}
+function parseHidden(layers){const s=String(layers?.[1]?.shape||'');const m=s.match(/[→]\s*(\d+)/);return m?Number(m[1]):null}
 function renderNetwork(model){
   const layers=model.layers||[],vocab=model.vocab_size||parseVocab(layers),hidden=parseHidden(layers);
   $('architecture-state').textContent=model.trained?'CHECKPOINT LOADED':'MODEL CONFIGURATION';
