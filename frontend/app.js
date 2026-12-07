@@ -1,9 +1,12 @@
 const $=id=>document.getElementById(id);
 function inferApiUrl(){
-  const host=window.location.hostname;
-  if(host.endsWith('.app.github.dev')) return window.location.protocol+'//'+host.replace(/-8080(?=\.app\.github\.dev$)/,'-8000');
-  if(host==='localhost'||host==='127.0.0.1') return window.location.protocol+'//'+host.replace(/:\d+$/,'')+':8000';
-  return 'http://127.0.0.1:8000';
+  const {hostname,protocol,origin}=window.location;
+  // Preferred deployment: UI and API are served together by FastAPI on port 8000.
+  if(hostname.endsWith('.app.github.dev') && /-8000\.app\.github\.dev$/.test(hostname)) return origin;
+  // Backward compatibility if the old standalone frontend on port 8080 is open.
+  if(hostname.endsWith('.app.github.dev') && /-8080\.app\.github\.dev$/.test(hostname)) return protocol+'//'+hostname.replace(/-8080(?=\.app\.github\.dev$)/,'-8000');
+  if(hostname==='localhost'||hostname==='127.0.0.1') return protocol+'//'+hostname+':8000';
+  return origin;
 }
 let api=inferApiUrl(),activeRun=null,poll=null,losses=[];
 $('api-url').value=api;
