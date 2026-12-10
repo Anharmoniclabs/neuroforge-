@@ -18,6 +18,27 @@ For a local machine, the same command opens the workbench at `http://127.0.0.1:8
 - Health check: `/api/health`
 - API documentation: `/docs`
 
+## Generate replies and tune on OpenHermes
+
+Run this terminal workflow from the repository root on a Linux x86-64 CPU Codespace. It uses [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) for generative multi-turn chat and [OpenHermes 2.5](https://huggingface.co/datasets/teknium/OpenHermes-2.5) for supervised fine-tuning.
+
+```bash
+bash scripts/openhermes-chat.sh chat
+```
+
+Ask a question, then ask a follow-up. Enter `/exit` to return to the shell. The first launch downloads a CPU PyTorch environment, tokenizer and model weights. Allow several GB of disk space. The model runs locally after loading. The web dashboard continues to use the CharGRU. To get a single answer, add `--prompt 'Why does ice float?'`.
+
+```bash
+bash scripts/openhermes-chat.sh train
+bash scripts/openhermes-chat.sh chat
+```
+
+Training fetches bounded pages from the Hugging Face dataset viewer, preserves conversation turns, masks the user/system tokens, and learns low-rank adjustments to the attention layers. The CPU pilot takes one optimizer step for each of 24 training conversations and measures assistant-token loss on eight held-out conversations. Short complete replies are favored by its 384-token training window. The base model is already instruction tuned; this pilot tests the effect of an additional small adapter.
+
+The console prints actual baseline and tuned responses for three fixed prompts, including a follow-up that checks conversation memory. Inspect them for relevance, correctness, and instruction following. The run saves a complete adapter, the base revision, both exact data splits, and `report.json` in `experiments/openhermes/runs/default/`. Chat automatically uses the adapter if its held-out loss is lower than the baseline. That is a selection heuristic; review the example answers too. Compare explicitly with `chat --weights base` and `chat --weights adapter`.
+
+For a larger run, use `train --examples 128 --heldout 24 --run experiments/openhermes/runs/pilot-128` and pass the same `--run` to chat. Each run uses a fresh output directory. The dataset's public train split supplies both local partitions; the held-out set measures this tuning run and cannot establish that the pretrained base never encountered those examples.
+
 ## What this implementation provides
 
 - Upload PDF, TXT, Markdown, CSV, JSON, and JSONL files.
@@ -32,7 +53,7 @@ For a local machine, the same command opens the workbench at `http://127.0.0.1:8
 
 ## Important training note
 
-This version trains a next-character language model over accepted text. It is a genuine training loop, but it is not yet an instruction-tuning/SFT pipeline, a 4B model trainer, or a distributed GPU orchestration system. The network drawing samples representative neurons and connections for readability; layer types and dimensions come from the backend model definition. Training loss alone does not prove scientific understanding or generalization. Keep held-out evaluation data separate.
+The web workbench trains a next-character language model over accepted text. It is a genuine training loop, but the workbench itself is not an instruction-tuning/SFT pipeline, a 4B model trainer, or a distributed GPU orchestration system. The network drawing samples representative neurons and connections for readability; layer types and dimensions come from the backend model definition. Training loss alone does not prove scientific understanding or generalization. Keep held-out evaluation data separate.
 
 ## Project layout
 

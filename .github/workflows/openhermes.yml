@@ -1,0 +1,32 @@
+name: OpenHermes chat integration
+on:
+  pull_request:
+    paths:
+      - 'experiments/openhermes/**'
+      - 'scripts/openhermes-chat.sh'
+      - '.github/workflows/openhermes.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check role masks and data splits
+        run: python -m unittest discover -s experiments/openhermes
+      - name: Train a small adapter with real conversations
+        run: bash scripts/openhermes-chat.sh train --examples 2 --heldout 2 --run "$RUNNER_TEMP/hermes"
+      - name: Reload saved adapter and generate a new reply
+        run: |
+          bash scripts/openhermes-chat.sh chat --weights adapter --run "$RUNNER_TEMP/hermes" --prompt 'Tell me one difference between a boat and a bicycle.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openhermes-smoke-report
+          path: ${{ runner.temp }}/hermes/report.json
