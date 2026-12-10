@@ -1,64 +1,68 @@
-"""Offline data-contract tests. Run with unittest discovery."""
-import copy
+import contextlib
+import io
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-import chat
+import corpus
 
 
-class RoleTokenizer:
-    """Role markers and EOS deliberately have distinct IDs for mask tests."""
-    def apply_chat_template(self, messages, tokenize=True, add_generation_prompt=False):
-        result = []
-        for msg in messages:
-            result += [{"system": 1, "user": 2, "assistant": 3}[msg["role"]]]
-            result += [ord(c) for c in msg["content"]] + [4]
-        if add_generation_prompt:
-            result.append(3)
-        return result
+def rows():
+    return [(i, {"conversations":[{"from":"human", "value":f"Can you explain number {i}?"},
+                                  {"from":"gpt", "value":"I can count. " * 45 + str(i)}]}) for i in range(8)]
 
 
-def row(prompt, answer):
-    return {"conversations": [{"from": "human", "value": prompt}, {"from": "gpt", "value": answer}]}
+class CorpusTests(unittest.TestCase):
+    def test_split_and_duplicate(self):
+        pairs = rows()
+        train, valid = corpus.split_rows([pairs[0], pairs[0], *pairs[1:]], 5, 3, 41)
+        self.assertEqual(len({r["row"] for r in train+valid}), 8)
+        self.assertFalse({r["row"] for r in train} & {r["row"] for r in valid})
+
+    def test_roles(self):
+        data = rows()[0][1]
+        data["system_prompt"] = "help"
+        self.assertEqual([m["role"] for m in corpus.conversation(data)], ["system","user","assistant"])
+        self.assertIsNone(corpus.conversation({"conversations":[{"from":"gpt","value":"bad"}]}))
 
 
-class DataTests(unittest.TestCase):
-    def test_roles_system_and_multiturn_loss(self):
-        source = row("q", "a")
-        source["system_prompt"] = "s"
-        source["conversations"] += row("u", "b")["conversations"]
-        messages = chat.conversation(source)
-        ids, labels = chat.encode(RoleTokenizer(), messages, 32)
-        self.assertEqual(len(ids), len(labels))
-        self.assertEqual([v for v in labels if v >= 0], [ord("a"), 4, ord("b"), 4])
-        self.assertEqual(ids[0], 1)
-        self.assertIsNone(chat.conversation({"conversations": [{"from": "gpt", "value": "a"}]}))
+class TrainingTests(unittest.TestCase):
+    def test_causal_attentions_and_byte_coverage(self):
+        import torch
+        from chat import ScratchLM
+        tok = corpus.fit_tokenizer(corpus.split_rows(rows(), 4, 2, 9)[0])
+        text = "unseen 🦊 <assistant>"
+        self.assertEqual(tok.decode(tok.encode(text).ids), text)
+        ids, mask = corpus.encode(tok, [{"role":"user","content":"hello"},{"role":"assistant","content":"ok"}])
+        self.assertEqual([x for x, m in zip(ids, mask) if m], tok.encode("ok").ids + [corpus.role_ids(tok)["end"]])
+        model = ScratchLM(tok.get_vocab_size()+5).eval()
+        x = torch.tensor([[1, 2, 3, 4]])
+        with torch.no_grad():
+            left = model(x)
+            x[0, 2:] = 0
+            torch.testing.assert_close(left[:, :2], model(x)[:, :2])
 
-    def test_whole_turn_budget(self):
-        source = row("q", "a")
-        source["conversations"] += row("u", "b" * 32)["conversations"]
-        ids, labels = chat.encode(RoleTokenizer(), chat.conversation(source), 12)
-        self.assertEqual(ids, [2, ord("q"), 4, 3, ord("a"), 4])
-        self.assertEqual(labels[-2:], [ord("a"), 4])
-        self.assertIsNone(chat.encode(RoleTokenizer(), chat.conversation(source), 5))
-
-    def test_split_before_training_and_prompt_dedup(self):
-        records = [row("hello", "hi"), row("HELLO ", "different"),
-                   row("next", "sure"), row("third", "ok")]
-        train, valid = chat.prepare(RoleTokenizer(), enumerate(records), 2, 1, 64, 41)
-        self.assertEqual({r["row"] for r in train+valid}, {0, 2, 3})
-        self.assertTrue({r["row"] for r in train}.isdisjoint(r["row"] for r in valid))
-
-    def test_row_api_pagination(self):
-        source = row("a question", "an answer")
-        def page(offset, size):
-            return dict(num_rows_total=34, rows=[
-                dict(row_idx=i, row=copy.deepcopy(source),
-                     truncated_cells=["conversations"] if i==17 else [])
-                for i in range(offset, offset+size)])
-        with patch.object(chat, "viewer_page", page):
-            items = list(chat.sample_rows(3))
-        self.assertEqual({i for i, _ in items}, set(range(34)) - {17})
+    def test_resume_matches_uninterrupted_and_reloads(self):
+        import torch
+        import chat
+        torch.set_num_threads(1)
+        with tempfile.TemporaryDirectory() as work, patch.object(chat, "sample_rows", lambda seed: iter(rows())), contextlib.redirect_stdout(io.StringIO()):
+            paths = [Path(work)/"one", Path(work)/"two"]
+            for run, steps in zip(paths, [4, 2]):
+                chat.train(SimpleNamespace(run=run, steps=steps, examples=5, heldout=3, seed=1, resume=False))
+            # A downloaded artifact omits raw source text. Resume rebuilds and verifies the split.
+            (paths[1]/"splits.json").unlink()
+            chat.train(SimpleNamespace(run=paths[1], steps=2, examples=None, heldout=None, seed=None, resume=True))
+            s1, tok, m1 = chat.load_state(paths[0])
+            s2, _, m2 = chat.load_state(paths[1])
+            self.assertEqual(s1["step"], s2["step"])
+            for key, v in m1.state_dict().items():
+                torch.testing.assert_close(v, m2.state_dict()[key], atol=0, rtol=0)
+            self.assertEqual(json.loads((paths[0]/"report.json").read_text())["greedy_reply"],
+                             chat.generate(m1, tok, [{"role":"user","content":chat.PROBE}]))
 
 
 if __name__ == "__main__":

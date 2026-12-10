@@ -21,6 +21,10 @@ for candidate in python3.11 python3.12; do
         break
     fi
 done
-if [[ $# -eq 0 ]]; then set -- chat; fi
+if [[ $# -eq 0 ]]; then set -- train; fi
+if [[ "$1" == test ]]; then
+    exec "$runner" run --project "$root/experiments/openhermes" --python "$interpreter" \
+        python -m unittest discover -s "$root/experiments/openhermes"
+fi
 exec "$runner" run --project "$root/experiments/openhermes" --python "$interpreter" \
     python "$root/experiments/openhermes/chat.py" "$@"
