@@ -1,0 +1,32 @@
+name: Train NeuroForge from scratch
+on:
+  pull_request:
+    paths:
+      - 'experiments/openhermes/**'
+      - 'scripts/openhermes-chat.sh'
+      - '.github/workflows/openhermes.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scratch-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify causal masking, tokenizer, and exact checkpoint continuation
+        run: bash scripts/openhermes-chat.sh test
+      - name: Fit vocabulary and train all weights on the OpenHermes pilot
+        run: bash scripts/openhermes-chat.sh train --run "$RUNNER_TEMP/scratch-lm"
+      - name: Reload standalone weights and generate
+        run: bash scripts/openhermes-chat.sh chat --run "$RUNNER_TEMP/scratch-lm" --prompt 'What can I cook with rice and beans?'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: neuroforge-from-scratch
+          path: |
+            ${{ runner.temp }}/scratch-lm/checkpoint.pt
+            ${{ runner.temp }}/scratch-lm/tokenizer.json
+            ${{ runner.temp }}/scratch-lm/report.json
