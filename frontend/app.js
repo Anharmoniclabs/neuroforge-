@@ -75,4 +75,26 @@ async function pollRun(){if(!activeRun)return;try{const r=await request('/api/ru
 function applyRun(r){const status=String(r.status||'unknown').toUpperCase();if(r.trace)renderLiveTrace(r.trace);$('run-message').textContent=status+(r.error?' · '+r.error:r.message?' · '+r.message:'');$('run-status').textContent=status;$('console-state').textContent=status;$('epoch-label').textContent=r.epoch||0;$('current-loss').textContent=r.loss==null?'—':Number(r.loss).toFixed(4);if(Array.isArray(r.history)){losses=r.history;drawChart(losses)}if(r.device){$('device-label').textContent=String(r.device).toUpperCase();$('chart-device').textContent=String(r.device).toUpperCase()}$('run-id').textContent='RUN '+r.id;$('telemetry-label').textContent=(r.history?.length||0)+' EPOCH SAMPLES';const target=Number($('epochs').value)||10;$('run-progress').style.width=Math.min(100,((Number(r.epoch)||0)/target)*100)+'%'}
 function drawChart(data){const c=$('loss-chart'),ctx=c.getContext('2d'),ratio=window.devicePixelRatio||1,w=Math.max(320,c.clientWidth),h=190;c.width=Math.round(w*ratio);c.height=Math.round(h*ratio);ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);$('chart-empty').style.display=data.length?'none':'block';$('chart-range').textContent=data.length?data.length+' epochs · '+Math.min(...data).toFixed(4)+'–'+Math.max(...data).toFixed(4):'Awaiting samples';if(!data.length)return;const min=Math.min(...data),max=Math.max(...data),range=max-min||Math.max(.01,Math.abs(max)*.05),pad=26;ctx.strokeStyle='#263646';ctx.lineWidth=1;ctx.font='9px DM Mono';ctx.fillStyle='#6f8297';for(let i=0;i<4;i++){const y=pad+i*(h-2*pad)/3;ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke()}ctx.strokeStyle='#82edc0';ctx.lineWidth=2;ctx.beginPath();data.forEach((v,i)=>{const x=pad+i*(w-2*pad)/Math.max(1,data.length-1),y=pad+(max-v)*(h-2*pad)/range;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();data.forEach((v,i)=>{const x=pad+i*(w-2*pad)/Math.max(1,data.length-1),y=pad+(max-v)*(h-2*pad)/range;ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fillStyle='#82edc0';ctx.fill()})}
 window.addEventListener('resize',()=>drawChart(losses));
+/* Chat */
+const chatMessages=[];
+function chatAdd(role,text,meta){const log=$('chat-log');log.querySelector('.chat-empty')?.remove();const el=document.createElement('div');el.className='chat-msg chat-'+role;const b=document.createElement('div');b.className='chat-bubble';b.textContent=text;el.appendChild(b);if(meta){const m=document.createElement('small');m.textContent=meta;el.appendChild(m)}log.appendChild(el);log.scrollTop=log.scrollHeight;return el}
+async function sendChat(){
+  const input=$('chat-input'),text=input.value.trim();if(!text)return;
+  input.value='';$('chat-send').disabled=true;chatAdd('user',text);
+  const history=$('chat-history').checked?chatMessages.slice(-12):[];
+  const payload={messages:[...history,{role:'user',content:text}],temperature:Number($('chat-temp').value)||0.7,top_k:Math.max(0,Math.round(Number($('chat-topk').value)||0)),max_new_tokens:Math.min(1000,Math.max(1,Math.round(Number($('chat-max').value)||300)))};
+  const pending=chatAdd('assistant','…','sampling');
+  try{
+    const r=await request('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    const reply=r.reply||'(empty reply)';chatMessages.push({role:'user',content:text},{role:'assistant',content:r.reply||''});
+    pending.querySelector('.chat-bubble').textContent=reply;
+    pending.querySelector('small').textContent='epoch '+r.epoch+(r.finished?'':' · stopped at character limit')+(r.dropped_prompt_characters?' · '+r.dropped_prompt_characters+' prompt characters outside the model alphabet were dropped':'');
+    $('chat-model').textContent='CHECKPOINT · EPOCH '+r.epoch;
+  }catch(e){pending.classList.add('chat-error');pending.querySelector('.chat-bubble').textContent=e.message;pending.querySelector('small').textContent='error'}
+  finally{$('chat-send').disabled=false;input.focus();$('chat-log').scrollTop=$('chat-log').scrollHeight}
+}
+$('chat-form').addEventListener('submit',e=>{e.preventDefault();sendChat()});
+$('chat-input').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat()}});
+$('chat-clear').addEventListener('click',()=>{chatMessages.length=0;$('chat-log').innerHTML='<div class="chat-empty">Send a message to sample from the latest checkpoint.</div>'});
+
 connect();

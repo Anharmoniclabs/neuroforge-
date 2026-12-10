@@ -1,0 +1,19 @@
+{
+  "checkpoint": "/workspaces/neuroforge-/backend/checkpoints/latest.pt",
+  "epoch": 31,
+  "parameters": 160637,
+  "device": "cpu",
+  "test_file": "/workspaces/neuroforge-/backend/data/heldout/openhermes_test.txt",
+  "test_characters": 265184,
+  "vocabulary_size": 445,
+  "known_character_coverage": 1.0,
+  "unknown_character_count": 0,
+  "unknown_characters": [],
+  "evaluated_targets": 265183,
+  "heldout_nll": 1.514511477248072,
+  "heldout_perplexity": 4.547199173898553,
+  "heldout_accuracy": 0.5795695802521278,
+  "evaluation_seconds": 7.8669422000000395,
+  "targets_per_second": 33708.52273453829,
+  "checkpoint_modified": false
+}

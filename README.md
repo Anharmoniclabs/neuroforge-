@@ -37,7 +37,19 @@ Both arms use the same new 34,506-parameter fixed-reply classifier: signed word 
 
 Supply a fresh split using `--data path/to/replies.json` with the same schema as [the included dataset](experiments/reply_graph/replies.json). Use `--help` for seed, budget, and output options. To run the protocol and gradient checks, use a Python environment with NumPy and run `python -m unittest discover -s experiments/reply_graph`.
 
-## What this implementation provides
+## Ingest OpenHermes-2.5
+
+```bash
+cd backend && .venv/bin/python openhermes.py --train-examples 4000 --test-examples 200
+```
+
+This downloads the dataset's Parquet conversion once (about 800 MB, cached in `backend/data/hf_cache/`), scans all 1,001,551 rows, and draws a seeded sample. Conversations are rendered as ChatML text. The sample is stored as one corpus document, so it appears in the workbench and is used by `/api/train` together with the other accepted documents. Re-running replaces the previous OpenHermes document.
+
+- **Held-out split:** prompts are split by hash before sampling (about 1% go to test), and identical prompts are collapsed, so no exact prompt appears in both sets. Test text goes to `backend/data/heldout/openhermes_test.txt` and is never added to the corpus. Near-duplicate prompts can still cross the split.
+- **Filters:** conversations over `--max-chars` (4000) and, by default, those with non-ASCII characters (`--allow-non-ascii` to keep them) are skipped. Counts and the source mix are recorded in the document's `source` field.
+- **Evaluate:** `cd backend && .venv/bin/python evaluate_heldout.py data/heldout/openhermes_test.txt` writes `evaluation/openhermes_test-report.json`.
+- **Training note:** the trainer is still the character-level GRU. It learns the ChatML surface form, not instruction following.
+
 
 - Upload PDF, TXT, Markdown, CSV, JSON, and JSONL files.
 - Extract and inspect text before accepting it into a local corpus.

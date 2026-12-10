@@ -1,0 +1,19 @@
+{
+  "checkpoint": "/workspaces/neuroforge-/backend/checkpoints/latest.pt",
+  "epoch": 31,
+  "parameters": 160637,
+  "device": "cpu",
+  "test_file": "/workspaces/neuroforge-/backend/data/heldout/science_test.txt",
+  "test_characters": 1172,
+  "vocabulary_size": 445,
+  "known_character_coverage": 1.0,
+  "unknown_character_count": 0,
+  "unknown_characters": [],
+  "evaluated_targets": 1171,
+  "heldout_nll": 1.2494689671022072,
+  "heldout_perplexity": 3.488489962571018,
+  "heldout_accuracy": 0.5986336464560205,
+  "evaluation_seconds": 0.03213787000004231,
+  "targets_per_second": 36436.7644774983,
+  "checkpoint_modified": false
+}

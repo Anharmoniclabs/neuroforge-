@@ -11,7 +11,7 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import pypdfium2 as pdfium
 import pytesseract
@@ -240,6 +240,18 @@ class GenerateRequest(BaseModel):
     prompt: str = ""
     max_new_tokens: int = Field(default=200, ge=1, le=2000)
     temperature: float = Field(default=0.8, gt=0.0, le=2.0)
+
+
+class ChatMessage(BaseModel):
+    role: Literal["system", "user", "assistant"]
+    content: str = Field(max_length=4000)
+
+
+class ChatRequest(BaseModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+    max_new_tokens: int = Field(default=300, ge=1, le=1000)
+    temperature: float = Field(default=0.7, ge=0.05, le=2.0)
+    top_k: int = Field(default=40, ge=0, le=1000)
 
 
 class CharGRU(torch.nn.Module):
@@ -517,6 +529,76 @@ def generate_text(req: GenerateRequest):
         "generated": generated,
         "text": req.prompt + generated,
         "epoch": saved.get("epoch"),
+    }
+
+
+CHAT_STOPS = ("<|im_end|>", "<|im_start|>")
+CHAT_PROMPT_CHARS = 2000
+_model_cache: dict[str, Any] = {}
+
+
+def _load_checkpoint_model(device: torch.device) -> tuple[CharGRU, dict[str, Any]]:
+    checkpoint = CHECKPOINTS / "latest.pt"
+    if not checkpoint.exists():
+        raise HTTPException(404, "No trained checkpoint found. Run training first.")
+    stamp = (str(checkpoint), checkpoint.stat().st_mtime_ns, str(device))
+    cached = _model_cache.get("entry")
+    if cached and cached[0] == stamp:
+        return cached[1], cached[2]
+    saved = torch.load(checkpoint, map_location=device, weights_only=False)
+    model = CharGRU(len(saved["alphabet"]), saved["hidden_size"]).to(device)
+    model.load_state_dict(saved["model"])
+    model.eval()
+    meta = {"alphabet": saved["alphabet"], "epoch": saved.get("epoch"), "hidden_size": saved["hidden_size"]}
+    _model_cache["entry"] = (stamp, model, meta)
+    return model, meta
+
+
+def build_chat_prompt(messages: list[ChatMessage]) -> str:
+    turns = "".join(f"<|im_start|>{m.role}\n{m.content.strip()}<|im_end|>\n" for m in messages)
+    return (turns + "<|im_start|>assistant\n")[-CHAT_PROMPT_CHARS:]
+
+
+@app.post("/api/chat")
+def chat(req: ChatRequest):
+    if req.messages[-1].role != "user":
+        raise HTTPException(400, "The last message must come from the user")
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model, meta = _load_checkpoint_model(device)
+    stoi = {ch: i for i, ch in enumerate(meta["alphabet"])}
+    itos = meta["alphabet"]
+
+    prompt = build_chat_prompt(req.messages)
+    prompt_ids = [stoi[ch] for ch in prompt if ch in stoi]
+    if not prompt_ids:
+        raise HTTPException(400, "None of the prompt characters are in the model's alphabet")
+
+    generated = ""
+    finished = False
+    with torch.inference_mode():
+        embedded = model.embedding(torch.tensor([prompt_ids], device=device))
+        output, hidden = model.gru(embedded)
+        logits = model.head(model.norm(output[:, -1]))[0]
+        for _ in range(req.max_new_tokens):
+            scaled = logits / req.temperature
+            if 0 < req.top_k < scaled.numel():
+                cutoff = torch.topk(scaled, req.top_k).values[-1]
+                scaled = scaled.masked_fill(scaled < cutoff, float("-inf"))
+            next_id = int(torch.multinomial(torch.softmax(scaled, dim=-1), 1).item())
+            generated += itos[next_id]
+            stop = next((s for s in CHAT_STOPS if generated.endswith(s)), None)
+            if stop:
+                generated = generated[: -len(stop)]
+                finished = True
+                break
+            output, hidden = model.gru(model.embedding(torch.tensor([[next_id]], device=device)), hidden)
+            logits = model.head(model.norm(output[:, -1]))[0]
+
+    return {
+        "reply": generated.strip(),
+        "finished": finished,
+        "epoch": meta["epoch"],
+        "dropped_prompt_characters": len(prompt) - len(prompt_ids),
     }
 
 

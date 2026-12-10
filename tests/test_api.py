@@ -111,3 +111,35 @@ def test_train_with_validation_and_generate():
     gen = client.post("/api/generate", json={"prompt": "Neuro", "max_new_tokens": 20, "temperature": 0.8})
     assert gen.status_code == 200
     assert len(gen.json()["generated"]) == 20
+
+
+def _write_chat_checkpoint(directory):
+    import torch
+
+    alphabet = sorted(set("<|im_start|>user\nassistant<|im_end|>\nHi hello"))
+    torch.manual_seed(0)
+    model = app_module.CharGRU(len(alphabet), 32)
+    torch.save(
+        {"model": model.state_dict(), "optimizer": {}, "epoch": 7, "alphabet": alphabet, "hidden_size": 32},
+        directory / "latest.pt",
+    )
+
+
+def test_chat_requires_checkpoint_and_user_turn():
+    missing = client.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]})
+    assert missing.status_code == 404
+    _write_chat_checkpoint(app_module.CHECKPOINTS)
+    wrong_turn = client.post("/api/chat", json={"messages": [{"role": "assistant", "content": "hi"}]})
+    assert wrong_turn.status_code == 400
+
+
+def test_chat_samples_reply_without_leaking_markers():
+    _write_chat_checkpoint(app_module.CHECKPOINTS)
+    body = {"messages": [{"role": "user", "content": "Hi hello"}], "max_new_tokens": 40, "temperature": 0.7, "top_k": 5}
+    response = client.post("/api/chat", json=body)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["epoch"] == 7
+    assert len(data["reply"]) <= 40
+    assert "<|im_end|>" not in data["reply"] and "<|im_start|>" not in data["reply"]
+    assert isinstance(data["finished"], bool)
