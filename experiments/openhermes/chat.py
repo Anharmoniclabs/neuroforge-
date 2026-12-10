@@ -136,11 +136,12 @@ def load_model(revision):
     return tok, model
 
 
-def reply(model, tok, messages, max_new=96, context=1536):
+def reply(model, tok, messages, max_new=192, context=1536):
     import torch
     history = list(messages)
     while True:
-        inputs = tok.apply_chat_template(history, add_generation_prompt=True, return_tensors="pt")
+        system = {"role": "system", "content": "Answer directly and concisely. Follow the requested format. Say when you are unsure."}
+        inputs = tok.apply_chat_template([system, *history], add_generation_prompt=True, return_tensors="pt")
         if inputs.shape[1] + max_new <= context:
             break
         if len(history) < 3:
@@ -149,7 +150,7 @@ def reply(model, tok, messages, max_new=96, context=1536):
     model.eval()
     with torch.inference_mode():
         output = model.generate(input_ids=inputs, attention_mask=torch.ones_like(inputs),
-                                max_new_tokens=max_new, do_sample=False, use_cache=True,
+                                max_new_tokens=max_new, do_sample=False, temperature=1.0, top_p=1.0, top_k=50, use_cache=True,
                                 pad_token_id=tok.eos_token_id)
     return tok.decode(output[0, inputs.shape[1]:], skip_special_tokens=True).strip()
 
@@ -243,7 +244,7 @@ def chat(args):
         model = PeftModel.from_pretrained(model, args.run / "adapter")
     print(f"Chatting with {MODEL} ({weights}).", flush=True)
     if args.prompt:
-        answer = reply(model, tok, [dict(role="user", content=args.prompt)])
+        answer = reply(model, tok, [dict(role="user", content=args.prompt)], args.max_new_tokens)
         if not answer:
             raise SystemExit("The model generated an empty response.")
         print(answer)
@@ -265,7 +266,7 @@ def chat(args):
             continue
         turn = dict(role="user", content=text)
         try:
-            response = reply(model, tok, messages + [turn])
+            response = reply(model, tok, messages + [turn], args.max_new_tokens)
         except ValueError as exc:
             print(exc)
             continue
@@ -281,6 +282,7 @@ def main():
         p.add_argument("--run", type=Path, default=OUTPUT)
         if name == "chat":
             p.add_argument("--weights", choices=["auto", "base", "adapter"], default="auto")
+            p.add_argument("--max-new-tokens", type=int, choices=range(16, 513), metavar="16..512", default=192)
             p.add_argument("--prompt", help="generate one reply then exit")
         else:
             p.add_argument("--examples", type=int, default=24)

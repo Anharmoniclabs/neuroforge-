@@ -37,6 +37,8 @@ Training fetches bounded pages from the Hugging Face dataset viewer, preserves c
 
 The console prints actual baseline and tuned responses for three fixed prompts, including a follow-up that checks conversation memory. Inspect them for relevance, correctness, and instruction following. The run saves a complete adapter, the base revision, both exact data splits, and `report.json` in `experiments/openhermes/runs/default/`. Chat automatically uses the adapter if its held-out loss is lower than the baseline. That is a selection heuristic; review the example answers too. Compare explicitly with `chat --weights base` and `chat --weights adapter`.
 
+The GitHub OpenHermes integration run also provides the tested adapter and report as the `neuroforge-openhermes-pilot` artifact. Download and extract it into `experiments/openhermes/runs/github-pilot` (the directory should contain `report.json` and `adapter/`). Run `bash scripts/openhermes-chat.sh chat --run experiments/openhermes/runs/github-pilot` to reuse those weights. Specify `--weights adapter` to force the tuned weights. To allow a longer answer in chat, set `--max-new-tokens 384`.
+
 For a larger run, use `train --examples 128 --heldout 24 --run experiments/openhermes/runs/pilot-128` and pass the same `--run` to chat. Each run uses a fresh output directory. The dataset's public train split supplies both local partitions; the held-out set measures this tuning run and cannot establish that the pretrained base never encountered those examples.
 
 ## What this implementation provides

@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  cpu-smoke:
+  cpu-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -21,12 +21,14 @@ jobs:
           python-version: '3.11'
       - name: Check role masks and data splits
         run: python -m unittest discover -s experiments/openhermes
-      - name: Train a small adapter with real conversations
-        run: bash scripts/openhermes-chat.sh train --examples 2 --heldout 2 --run "$RUNNER_TEMP/hermes"
+      - name: Train the Codespace pilot on real conversations
+        run: bash scripts/openhermes-chat.sh train --run "$RUNNER_TEMP/hermes"
       - name: Reload saved adapter and generate a new reply
         run: |
           bash scripts/openhermes-chat.sh chat --weights adapter --run "$RUNNER_TEMP/hermes" --prompt 'Tell me one difference between a boat and a bicycle.'
       - uses: actions/upload-artifact@v4
         with:
-          name: openhermes-smoke-report
-          path: ${{ runner.temp }}/hermes/report.json
+          name: neuroforge-openhermes-pilot
+          path: |
+            ${{ runner.temp }}/hermes/adapter/
+            ${{ runner.temp }}/hermes/report.json
