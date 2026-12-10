@@ -18,6 +18,25 @@ For a local machine, the same command opens the workbench at `http://127.0.0.1:8
 - Health check: `/api/health`
 - API documentation: `/docs`
 
+## Test the 4D reply graph in Codespaces
+
+From the repository root:
+
+```bash
+bash scripts/test-reply-graph.sh
+```
+
+The CPU benchmark prints held-out accuracy per training seed and saves a timestamped JSON report in the current directory. It reuses NumPy if available or installs it in a separate cache environment. No running server or GPU is required. A short installation check is `bash scripts/test-reply-graph.sh --steps 3 --seeds 1 --graphs 1`. Use the full defaults for a comparison.
+
+Both arms use the same new 34,506-parameter fixed-reply classifier: signed word and character-trigram hashing into 512 features, a 512-to-64 projection plus bias (32,832 parameters), 64 site/port-specific 4×4 link maps shared over two tanh rounds (1,024), and a 64-to-10 reply head plus bias (650). Its dimensions match the reported lattice run. Its update equation and fixed ten-reply corpus are newly implemented for this experiment. The existing GRU trainer and its checkpoints are independent.
+
+- **Paired experiment:** 16 sites with four distinct neighbors per site. Each control rewires the lattice by swapping endpoints within four port matchings, retaining connectivity, degree, and port count. Requiring a triangle excludes relabeled hypercubes; the benchmark samples this specific family of controls.
+- **Training budget:** five initialization seeds, three fixed rewired graphs crossed with each seed, and 200 Adam steps of batch size 32 per model. Within each seed every graph uses identical initial tensors, data encoding, minibatch sequence, optimizer settings, update rule and readout. The lattice is trained once per seed and compared with the average of its three controls.
+- **Evaluation:** 80 authored training phrasings and 40 separately authored test phrasings across ten balanced intents. Test prompts are used only after the final update. Accuracy measures selection of the intended reply. Each report includes the dataset and hash, graph ports, starting-weight and batch hashes, predictions, losses, per-seed differences and summary. Predictions are zero-based reply indices in dataset order, with examples grouped by reply in each split.
+- **Scope:** the same 40 test prompts recur across seeds; the 15 comparisons are not independent test sets. The dense input projection can distribute language features across sites without preserving input locality. Results describe this classifier on this split, not general language ability.
+
+Supply a fresh split using `--data path/to/replies.json` with the same schema as [the included dataset](experiments/reply_graph/replies.json). Use `--help` for seed, budget, and output options. To run the protocol and gradient checks, use a Python environment with NumPy and run `python -m unittest discover -s experiments/reply_graph`.
+
 ## What this implementation provides
 
 - Upload PDF, TXT, Markdown, CSV, JSON, and JSONL files.
